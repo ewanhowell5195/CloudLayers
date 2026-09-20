@@ -28,6 +28,9 @@ const float FACE_BOTTOM = 0.7;
 const float FACE_NORTH_SOUTH = 0.8;
 const float FACE_WEST_EAST = 0.9;
 
+const vec3 NIGHT_TINT = vec3(25.0, 25.0, 38.0) / 255.0;
+const float DAY_SKY_LUMA = 0.63;
+
 vec2 trace_layer(vec3 rd, vec2 camXZ, float camY, float bottom, float drift) {
     if (rd.y <= 0.0 || camY >= bottom) return vec2(0.0);
     float tEnter = (bottom - camY) / rd.y;
@@ -81,9 +84,8 @@ void main() {
     float camY = float(CameraBlockPos.y) - CameraOffset.y;
 
     vec3 sky = ColorModulator.rgb;
-    float brightness = clamp(dot(sky, vec3(0.3, 0.59, 0.11)) * 1.8, 0.1, 1.0);
-    vec3 skyHue = sky / max(max(sky.r, sky.g), max(sky.b, 0.001));
-    vec3 tint = mix(vec3(1.0), skyHue, 0.15) * brightness;
+    float day = clamp(dot(sky, vec3(0.3, 0.59, 0.11)) / DAY_SKY_LUMA, 0.0, 1.0);
+    vec3 tint = mix(NIGHT_TINT, vec3(1.0), day);
 
     vec3 acc = vec3(0.0);
     float remaining = 1.0;
