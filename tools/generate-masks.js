@@ -1,8 +1,4 @@
-import fs from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
-
-const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "../assets/minecraft/shaders/include/cloud_layers.glsl")
+import { writeMasks } from "./masks.js"
 
 const HEIGHT = 256
 const DENSITY = 0.276
@@ -12,8 +8,6 @@ const LAYERS = [
   { width: 48, seed: 1 },
   { width: 36, seed: 2 }
 ]
-
-const ROW_WORDS = Math.ceil(Math.max(...LAYERS.map(layer => layer.width)) / 32)
 
 function random(seed) {
   let a = seed >>> 0
@@ -64,55 +58,6 @@ function buildMask(width, seed) {
   return field.map(row => row.map(v => v >= threshold))
 }
 
-function packRows(mask) {
-  return mask.flatMap(row => {
-    const words = new Array(ROW_WORDS).fill(0)
-    row.forEach((on, x) => {
-      if (on) words[x >> 5] |= 1 << (31 - (x & 31))
-    })
-    return words.map(w => w >>> 0)
-  })
-}
-
-function formatWords(words) {
-  const lines = []
-  for (let i = 0; i < words.length; i += 8) {
-    lines.push("    " + words.slice(i, i + 8).map(w => "0x" + w.toString(16).padStart(8, "0") + "u").join(", "))
-  }
-  return lines.join(",\n")
-}
-
 const masks = LAYERS.map(layer => buildMask(layer.width, layer.seed))
 
-const maskArrays = masks.map((mask, i) => {
-  const words = packRows(mask)
-  return `const uint CLOUD_MASK_${i}[${words.length}] = uint[](\n${formatWords(words)}\n);\n`
-})
-const maskBranches = LAYERS.slice(0, -1).map((layer, i) => `    if (layer == ${i}) return CLOUD_MASK_${i}[i];\n`)
-
-await fs.promises.writeFile(OUT, `#ifndef CLOUD_LAYERS_GLSL
-#define CLOUD_LAYERS_GLSL
-
-const int LAYER_COUNT = ${LAYERS.length};
-const int LAYER_WIDTH[LAYER_COUNT] = int[](${LAYERS.map(layer => layer.width).join(", ")});
-const int MASK_HEIGHT = ${HEIGHT};
-const int ROW_WORDS = ${ROW_WORDS};
-
-${maskArrays.join("\n")}
-uint mask_word(int layer, int i) {
-${maskBranches.join("")}    return CLOUD_MASK_${LAYERS.length - 1}[i];
-}
-
-bool cloud_cell(int layer, int x, int z) {
-    int mx = int(mod(float(x), float(LAYER_WIDTH[layer])));
-    int i = (z & (MASK_HEIGHT - 1)) * ROW_WORDS + (mx >> 5);
-    return ((mask_word(layer, i) >> uint(31 - (mx & 31))) & 1u) != 0u;
-}
-
-#endif
-`)
-
-for (const [i, layer] of LAYERS.entries()) {
-  const on = masks[i].flat().filter(Boolean).length
-  console.log(`layer ${i}: ${layer.width}x${HEIGHT}, ${layer.width * 12} blocks per repeat, density ${(on / (layer.width * HEIGHT)).toFixed(3)}`)
-}
+await writeMasks(masks)
