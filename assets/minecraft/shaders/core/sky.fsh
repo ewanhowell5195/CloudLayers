@@ -27,8 +27,6 @@ vec3 view_ray() {
 
 void main() {
     vec3 rd = view_ray();
-    vec2 camXZ = cloud_cam_xz();
-    float camY = cloud_cam_y();
 
     vec3 sky = ColorModulator.rgb;
     float day = clamp(dot(sky, vec3(0.3, 0.59, 0.11)) / DAY_SKY_LUMA, 0.0, 1.0);
@@ -37,7 +35,7 @@ void main() {
     vec3 acc = vec3(0.0);
     float remaining = 1.0;
     for (int i = 0; i < LAYER_COUNT; i++) {
-        vec2 hit = trace_layer(rd, camXZ, camY, LAYER_BOTTOM[i], LAYER_DRIFT[i]);
+        vec2 hit = trace_layer(i, rd);
         if (hit.x <= 0.0) continue;
         float alpha = layer_alpha(i, hit.y);
         acc += remaining * alpha * tint * hit.x;
