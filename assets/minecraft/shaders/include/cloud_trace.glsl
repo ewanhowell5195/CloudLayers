@@ -8,7 +8,7 @@ const float LAYER_BOTTOM[LAYER_COUNT] = float[](320.0, 448.0);
 const float LAYER_ALPHA[LAYER_COUNT] = float[](0.5, 0.25);
 
 const vec3 CELL_SIZE = vec3(12.0, 4.0, 12.0);
-const float PATTERN_BLOCKS = 256.0 * 12.0;
+const float PATTERN_BLOCKS = float(MASK_HEIGHT) * CELL_SIZE.z;
 const int MAX_STEPS = 160;
 const float FADE_START = 1500.0;
 const float FADE_END = 3000.0;

@@ -3,6 +3,8 @@
 
 const int LAYER_COUNT = 2;
 const int LAYER_WIDTH[LAYER_COUNT] = int[](48, 36);
+const int MASK_HEIGHT = 256;
+const int ROW_WORDS = 2;
 
 const uint CLOUD_MASK_0[512] = uint[](
     0x80003fffu, 0xe0030000u, 0x00003fffu, 0xe0000000u, 0x00003fffu, 0xc0000000u, 0x80003fffu, 0x80010000u,
@@ -144,9 +146,8 @@ uint mask_word(int layer, int i) {
 }
 
 bool cloud_cell(int layer, int x, int z) {
-    int w = LAYER_WIDTH[layer];
-    int mx = x - w * int(floor(float(x) / float(w)));
-    int i = ((z & 255) << 1) | (mx >> 5);
+    int mx = int(mod(float(x), float(LAYER_WIDTH[layer])));
+    int i = (z & (MASK_HEIGHT - 1)) * ROW_WORDS + (mx >> 5);
     return ((mask_word(layer, i) >> uint(31 - (mx & 31))) & 1u) != 0u;
 }
 

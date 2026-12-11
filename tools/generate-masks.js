@@ -13,6 +13,8 @@ const LAYERS = [
   { width: 36, seed: 2 }
 ]
 
+const ROW_WORDS = Math.ceil(Math.max(...LAYERS.map(layer => layer.width)) / 32)
+
 function random(seed) {
   let a = seed >>> 0
   return () => {
@@ -62,16 +64,14 @@ function buildMask(width, seed) {
   return field.map(row => row.map(v => v >= threshold))
 }
 
-function packRows(mask, width) {
-  const words = []
-  for (const row of mask) {
-    const w = [0, 0]
-    for (let x = 0; x < width; x++) {
-      if (row[x]) w[x >> 5] |= 1 << (31 - (x & 31))
-    }
-    words.push(w[0] >>> 0, w[1] >>> 0)
-  }
-  return words
+function packRows(mask) {
+  return mask.flatMap(row => {
+    const words = new Array(ROW_WORDS).fill(0)
+    row.forEach((on, x) => {
+      if (on) words[x >> 5] |= 1 << (31 - (x & 31))
+    })
+    return words.map(w => w >>> 0)
+  })
 }
 
 function formatWords(words) {
@@ -84,34 +84,33 @@ function formatWords(words) {
 
 const masks = LAYERS.map(layer => buildMask(layer.width, layer.seed))
 
-const parts = []
-parts.push("#ifndef CLOUD_LAYERS_GLSL")
-parts.push("#define CLOUD_LAYERS_GLSL")
-parts.push("")
-parts.push(`const int LAYER_COUNT = ${LAYERS.length};`)
-parts.push(`const int LAYER_WIDTH[LAYER_COUNT] = int[](${LAYERS.map(l => l.width).join(", ")});`)
-parts.push("")
-masks.forEach((mask, i) => {
-  const words = packRows(mask, LAYERS[i].width)
-  parts.push(`const uint CLOUD_MASK_${i}[${words.length}] = uint[](`)
-  parts.push(formatWords(words))
-  parts.push(");")
-  parts.push("")
+const maskArrays = masks.map((mask, i) => {
+  const words = packRows(mask)
+  return `const uint CLOUD_MASK_${i}[${words.length}] = uint[](\n${formatWords(words)}\n);\n`
 })
-parts.push("uint mask_word(int layer, int i) {")
-for (let i = 0; i < LAYERS.length - 1; i++) parts.push(`    if (layer == ${i}) return CLOUD_MASK_${i}[i];`)
-parts.push(`    return CLOUD_MASK_${LAYERS.length - 1}[i];`)
-parts.push("}")
-parts.push("")
-parts.push("bool cloud_cell(int layer, int x, int z) {")
-parts.push("    int w = LAYER_WIDTH[layer];")
-parts.push("    int mx = x - w * int(floor(float(x) / float(w)));")
-parts.push("    int i = ((z & 255) << 1) | (mx >> 5);")
-parts.push("    return ((mask_word(layer, i) >> uint(31 - (mx & 31))) & 1u) != 0u;")
-parts.push("}")
-parts.push("")
-parts.push("#endif")
-await fs.promises.writeFile(OUT, parts.join("\n") + "\n")
+const maskBranches = LAYERS.slice(0, -1).map((layer, i) => `    if (layer == ${i}) return CLOUD_MASK_${i}[i];\n`)
+
+await fs.promises.writeFile(OUT, `#ifndef CLOUD_LAYERS_GLSL
+#define CLOUD_LAYERS_GLSL
+
+const int LAYER_COUNT = ${LAYERS.length};
+const int LAYER_WIDTH[LAYER_COUNT] = int[](${LAYERS.map(layer => layer.width).join(", ")});
+const int MASK_HEIGHT = ${HEIGHT};
+const int ROW_WORDS = ${ROW_WORDS};
+
+${maskArrays.join("\n")}
+uint mask_word(int layer, int i) {
+${maskBranches.join("")}    return CLOUD_MASK_${LAYERS.length - 1}[i];
+}
+
+bool cloud_cell(int layer, int x, int z) {
+    int mx = int(mod(float(x), float(LAYER_WIDTH[layer])));
+    int i = (z & (MASK_HEIGHT - 1)) * ROW_WORDS + (mx >> 5);
+    return ((mask_word(layer, i) >> uint(31 - (mx & 31))) & 1u) != 0u;
+}
+
+#endif
+`)
 
 for (const [i, layer] of LAYERS.entries()) {
   const on = masks[i].flat().filter(Boolean).length
